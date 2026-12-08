@@ -8,11 +8,33 @@ from src.utils.logger import logger
 SEND_TIMEOUT_SECONDS = 15
 
 
+def _resolve_direct_target(client, target_jid):
+    """Prefer the current LID so PN->LID session migration cannot lose delivery."""
+    if getattr(target_jid, "Server", None) != "s.whatsapp.net":
+        return target_jid
+
+    try:
+        users = client.get_user_info(target_jid)
+        if users:
+            lid = users[0].UserInfo.LID
+            if getattr(lid, "User", None) and getattr(lid, "Server", None) == "lid":
+                logger.debug("Resolved recipient PN={} to LID={}", target_jid.User, lid.User)
+                return lid
+    except Exception as exc:
+        logger.warning("Could not resolve recipient {} to LID; using PN: {}", target_jid.User, exc)
+
+    return target_jid
+
+
+def _send_to_resolved_target(client, target_jid, message):
+    return client.send_message(_resolve_direct_target(client, target_jid), message)
+
+
 async def _send_with_confirmation(client, target_jid, message):
     """Run Neonize's blocking send and require its server acknowledgement."""
     try:
         res = await asyncio.wait_for(
-            asyncio.to_thread(client.send_message, target_jid, message),
+            asyncio.to_thread(_send_to_resolved_target, client, target_jid, message),
             timeout=SEND_TIMEOUT_SECONDS,
         )
     except asyncio.TimeoutError as exc:
