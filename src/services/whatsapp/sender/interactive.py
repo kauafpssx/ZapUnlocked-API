@@ -1,9 +1,10 @@
+import asyncio
 import json
 import time
 
 from neonize.client import NewClient
 from neonize.exc import SendMessageError
-from src.services.whatsapp.sender.helpers import _ensure_client, _build_context_info, _build_message_info, _save_to_history, build_jid, _dispatch_sent_event, apply_pre_send
+from src.services.whatsapp.sender.helpers import _ensure_client, _build_context_info, _build_message_info, _save_to_history, build_jid, _dispatch_sent_event, apply_pre_send, resolve_direct_target
 from src.services.whatsapp import storage
 from src.utils.logger import logger
 
@@ -52,7 +53,8 @@ async def send_list_message(jid: str, text: str, button_text: str, sections: lis
     )
 
     try:
-        res = client.send_message(build_jid(jid), msg)
+        target_jid = await asyncio.to_thread(resolve_direct_target, client, build_jid(jid))
+        res = await asyncio.to_thread(client.send_message, target_jid, msg)
     except SendMessageError as e:
         error_str = str(e)
         if "479" in error_str:
@@ -224,7 +226,8 @@ async def send_button_message(jid: str, text: str, buttons: list, options: dict 
     )
 
     try:
-        res = client.send_message(build_jid(jid), msg)
+        target_jid = await asyncio.to_thread(resolve_direct_target, client, build_jid(jid))
+        res = await asyncio.to_thread(client.send_message, target_jid, msg)
     except SendMessageError as e:
         error_str = str(e)
         logger.error(f"SendMessageError sending interactive: {error_str}")

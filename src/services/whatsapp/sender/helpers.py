@@ -32,6 +32,24 @@ def build_jid(phone_or_jid: str):
     return neonize_build_jid(clean, "s.whatsapp.net")
 
 
+def resolve_direct_target(client, target_jid):
+    """Prefer the current LID so PN->LID session migration cannot lose delivery."""
+    if getattr(target_jid, "Server", None) != "s.whatsapp.net":
+        return target_jid
+
+    try:
+        users = client.get_user_info(target_jid)
+        if users:
+            lid = users[0].UserInfo.LID
+            if getattr(lid, "User", None) and getattr(lid, "Server", None) == "lid":
+                logger.debug("Resolved recipient PN={} to LID={}", target_jid.User, lid.User)
+                return lid
+    except Exception as exc:
+        logger.warning("Could not resolve recipient {} to LID; using PN: {}", target_jid.User, exc)
+
+    return target_jid
+
+
 def _ensure_client(session_id: str = "1"):
     client = _wa_state.get_client(session_id)
     if not client or not _wa_state.get_is_ready(session_id):
