@@ -1,5 +1,6 @@
 import asyncio
 import json
+from urllib.parse import quote
 import time
 
 from neonize.client import NewClient
@@ -150,10 +151,13 @@ async def send_button_message(jid: str, text: str, buttons: list, options: dict 
                 "phoneNumber": btn_data.get("phoneNumber", btn_data.get("id", ""))
             })
         elif b_type in ["copy", "otp"]:
-            btn.name = "cta_copy"
+            code = btn_data.get("code", btn_data.get("pixKey", ""))
+            copy_url = "https://www.whatsapp.com/otp/code/?otp_type=COPY_CODE&code=otp" + quote(code)
+            btn.name = "cta_url"
             btn.buttonParamsJSON = json.dumps({
                 "display_text": display_text,
-                "copy_code": btn_data.get("code", btn_data.get("pixKey", ""))
+                "url": copy_url,
+                "merchant_url": copy_url,
             })
         elif b_type == "list":
             btn.name = "single_select"
@@ -221,13 +225,13 @@ async def send_button_message(jid: str, text: str, buttons: list, options: dict 
         interactiveMessage=interactive_msg,
         messageContextInfo=MessageContextInfo(
             deviceListMetadata=DeviceListMetadata(),
-            deviceListMetadataVersion=2
-        )
+            deviceListMetadataVersion=2,
+        ),
     )
 
     try:
         target_jid = await asyncio.to_thread(resolve_direct_target, client, build_jid(jid))
-        res = await asyncio.to_thread(client.send_message, target_jid, msg)
+        res = await asyncio.to_thread(client.send_message, target_jid, msg, add_msg_secret=True)
     except SendMessageError as e:
         error_str = str(e)
         logger.error(f"SendMessageError sending interactive: {error_str}")
